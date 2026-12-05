@@ -1,11 +1,17 @@
 import java.util.HashMap;
 import java.util.Scanner;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.sql.*;
 import java.time.format.DateTimeFormatter;
 public class Main{
     public static void main(String[] args)
     {
+        String url="jdbc:mysql://localhost:3306/TrafficPulse";
+        String username="root";
+        String password=System.getenv("TRAFFICPULSE_DB_PASSWORD");
+        try(Connection con=DriverManager.getConnection(url,username,password))
+        {
+            System.out.println("MySQL connected successfully!");
         LocalDateTime now=LocalDateTime.now();
         DateTimeFormatter formatter =DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss");
         String dateTime=now.format(formatter);
@@ -62,11 +68,39 @@ public class Main{
                 break;
             default:
                 traffic = "INVALID STATUS";
+                break;
         }
-        if(choice>=1&& choice<=junctions.length&&status>=1&&status<=3)
-        {
+        
             trafficData.put(junctions[choice-1],traffic);
+            String sql="INSERT INTO traffic_data "+"(city, junction_name,traffic_status, updated_at) "+ "VALUES(?, ?, ?, ?)";
+            try(PreparedStatement ps =  con.prepareStatement(sql)){
+                ps.setString(1, city);
+                ps.setString(2, junctions[choice-1]);
+                ps.setString(3, traffic);
+                ps.setTimestamp(4,Timestamp.valueOf(LocalDateTime.now()));
+                ps.executeUpdate();
+                System.out.println("Traffic update saved to MySQL!");
+            }
+            catch(SQLException e)
+            {
+                System.out.println("Datbase error: " + e.getMessage());
+            }
+    }
+    System.out.println("\n===== DATABASE RECORDS =====");
+    String query="SELECT * FROM traffic_data";
+    try(Statement st = con.createStatement();ResultSet rs=st.executeQuery(query)){
+        while(rs.next())
+        {
+            System.out.println("City: "+rs.getString("City"));
+            System.out.println("Junction: "+rs.getString("junction_name"));
+            System.out.println("Status: "+rs.getString("traffic_status"));
+            System.out.println("Updated At: "+rs.getTimestamp("updated_at"));
+            System.out.println("-------------------------");
         }
+    }
+    catch(SQLException e)
+    {
+        System.out.println("Database error: "+e.getMessage());
     }
         System.out.println("\n===== TRAFFIC REPORT =====");
         System.out.println("City: "+city);
@@ -121,5 +155,10 @@ public class Main{
             System.out.println("Clearest Junction: "+clearestJunction);
         }
         sc.close();
+    }
+            catch(SQLException e)
+        {
+            System.out.println("MySQL connection failed:"+e.getMessage());
+        }
     }
 }
